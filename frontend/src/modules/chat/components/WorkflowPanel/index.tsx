@@ -1,4 +1,4 @@
-import { workflowIntentText } from '../../utils/workflowRequestText';
+import { stripConfirmedParameters, workflowIntentText } from '../../utils/workflowRequestText';
 import WorkflowInputRequestCard from './WorkflowInputRequest';
 import { workflowToolbarTooltipProps } from './workflowToolbarTooltip';
 import { answerAdaptiveQuestion, getAdaptiveVersions } from '@/modules/workflow/workflowAdaptiveApi';
@@ -136,7 +136,7 @@ function IntentPopover({
   const wrapRef = useRef<HTMLDivElement>(null);
   const globalText =
     workflowIntentText(session.intent_context)
-    || parseSelectedSlotText(session, 'user_intent_summary', true);
+    || stripConfirmedParameters(parseSelectedSlotText(session, 'user_intent_summary', true));
   const stepIntents = (session.steps ?? [])
     .map((s, idx) => ({
       idx: idx + 1,
