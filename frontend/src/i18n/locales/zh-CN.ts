@@ -4673,6 +4673,7 @@ const zhCN = {
       },
     },
     writerMarkdown: {
+      exitEditing: "退出编辑",
       documentRegion: "Markdown 文档",
       uploadImage: {
         dialogTitle: "图片设置",
