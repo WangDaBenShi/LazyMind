@@ -17070,7 +17070,7 @@ export const ConversationGroupsApiAxiosParamCreator = function (configuration?: 
         },
         /**
          *
-         * @summary Remove a group preserving conversations, or trash a project and its conversations
+         * @summary Delete a conversation group or project and move its conversations to Trash
          * @param {string} groupId
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17558,7 +17558,7 @@ export const ConversationGroupsApiFp = function(configuration?: Configuration) {
         },
         /**
          *
-         * @summary Remove a group preserving conversations, or trash a project and its conversations
+         * @summary Delete a conversation group or project and move its conversations to Trash
          * @param {string} groupId
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -17767,7 +17767,7 @@ export const ConversationGroupsApiFactory = function (configuration?: Configurat
         },
         /**
          *
-         * @summary Remove a group preserving conversations, or trash a project and its conversations
+         * @summary Delete a conversation group or project and move its conversations to Trash
          * @param {ConversationGroupsApiDeleteConversationGroupRequest} requestParameters Request parameters.
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -18059,7 +18059,7 @@ export class ConversationGroupsApi extends BaseAPI {
 
     /**
      *
-     * @summary Remove a group preserving conversations, or trash a project and its conversations
+     * @summary Delete a conversation group or project and move its conversations to Trash
      * @param {ConversationGroupsApiDeleteConversationGroupRequest} requestParameters Request parameters.
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
