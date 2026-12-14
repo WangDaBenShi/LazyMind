@@ -1,3 +1,4 @@
+import DetailPageHeader from "@/components/ui/DetailPageHeader";
 import KnowledgeLibraryLogo from "@/modules/knowledge/components/KnowledgeLibraryLogo";
 import type { PaperUploadContext } from "../../api/academicReferences";
 import {
@@ -78,6 +79,7 @@ import { isPaperLibrary } from "@/modules/knowledge/paper/store";
 
 type DatasetWithDataSourceFlag = Dataset & {
   created_by_data_source?: boolean;
+  source_type?: string;
 };
 
 type DatasetWithProcessingLevel = DatasetWithDataSourceFlag & {
@@ -448,6 +450,79 @@ const Detail = () => {
     knowledgeListRef.current?.getTableData();
   }, [getDetail]);
 
+  const officialLibrary = detail?.source_type === "official_installed";
+  const ActionContainer = officialLibrary ? "div" : "aside";
+  const listLink = (
+    <Link to={listUrl} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      returnToList();
+    }}>{t("layout.knowledgeBase")}</Link>
+  );
+  const datasetIdControl = developerActive && detail?.dataset_id && (
+    <div className="document-library-id">
+      <span>ID: {detail.dataset_id}</span>
+      <Button type="text" size="small" icon={<CopyOutlined aria-hidden />} aria-label={`${t("common.copy")} ID`} onClick={async () => {
+        try {
+          await writeTextToClipboard(detail.dataset_id || "");
+          message.success(t("knowledge.copySuccess"));
+        } catch {
+          message.error(t("knowledge.copyFailedManual"));
+        }
+      }} />
+    </div>
+  );
+  const documentSearch = (
+    <Search
+      className="search-input"
+      placeholder={t("knowledge.searchDocPlaceholder")}
+      allowClear
+      aria-label={t("knowledge.searchDocPlaceholder")}
+      onSearch={onSearch}
+    />
+  );
+  const createFolderButton = hasWritePermission && (
+    <Button
+      icon={<FolderAddOutlined aria-hidden />}
+      onClick={() => {
+        createFolderRef.current?.onOpen({
+          title: t("knowledge.createFolder"),
+          form: {
+            name: t("knowledge.folderName"),
+            namePlaceholder: t("knowledge.folderNameRule"),
+            nameLen: 30,
+            nameRules: [
+              {
+                required: true,
+                validator: (_: any, value: string) => {
+                  if (!value) {
+                    return Promise.reject(
+                      t("knowledge.inputFolderName"),
+                    );
+                  }
+                  if (
+                    !/^[a-zA-Z\d\u4e00-\u9fa5_]+$/.test(value) ||
+                    value.length > 30
+                  ) {
+                    return Promise.reject(
+                      t("knowledge.folderNameRule"),
+                    );
+                  }
+                  return Promise.resolve();
+                },
+              },
+            ],
+          },
+          data: {
+            name: "",
+          },
+        });
+      }}
+    >
+      {t("knowledge.createFolder")}
+    </Button>
+  );
+
   return (
     <div
       className={`knowledge-detail-page${paperLibrary ? " knowledge-detail-page--paper" : " knowledge-detail-page--documents"}`}
@@ -459,32 +534,34 @@ const Detail = () => {
         paddingBottom: paperLibrary ? "12px" : "24px",
       }}
     >
-      {!paperLibrary && <header className="document-library-header">
-        <div className="document-library-heading">
-          <Button type="text" icon={<ArrowLeftOutlined aria-hidden />} aria-label={t("common.back")} onClick={() => returnToList()} />
-          <nav aria-label={t("layout.knowledgeBase")}>
-            <Link to={listUrl} onClick={(event: MouseEvent<HTMLAnchorElement>) => {
-              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-              event.preventDefault();
-              returnToList();
-            }}>{t("layout.knowledgeBase")}</Link>
-            <span aria-hidden="true">/</span>
-            <KnowledgeLibraryLogo scene={detail?.scene} compact />
-            <h1 aria-current="page" title={detail?.display_name}>{detail?.display_name}</h1>
-          </nav>
-        </div>
-        {developerActive && detail?.dataset_id && <div className="document-library-id">
-          <span>ID: {detail.dataset_id}</span>
-          <Button type="text" size="small" icon={<CopyOutlined aria-hidden />} aria-label={`${t("common.copy")} ID`} onClick={async () => {
-            try {
-              await writeTextToClipboard(detail.dataset_id || "");
-              message.success(t("knowledge.copySuccess"));
-            } catch {
-              message.error(t("knowledge.copyFailedManual"));
-            }
-          }} />
-        </div>}
-      </header>}
+      {!paperLibrary && (officialLibrary ? (
+        <DetailPageHeader
+          className="official-library-header"
+          breadcrumbs={[{ title: listLink }, { title: detail.display_name }]}
+          title={
+            <span className="official-library-title">
+              <KnowledgeLibraryLogo scene={detail.scene} compact />
+              <span className="detail-title-text" title={detail.display_name}>{detail.display_name}</span>
+            </span>
+          }
+          titleExtra={datasetIdControl}
+          description={detail.desc}
+          onBack={() => returnToList()}
+        />
+      ) : (
+        <header className="document-library-header">
+          <div className="document-library-heading">
+            <Button type="text" icon={<ArrowLeftOutlined aria-hidden />} aria-label={t("common.back")} onClick={() => returnToList()} />
+            <nav aria-label={t("layout.knowledgeBase")}>
+              {listLink}
+              <span aria-hidden="true">/</span>
+              <KnowledgeLibraryLogo scene={detail?.scene} compact />
+              <h1 aria-current="page" title={detail?.display_name}>{detail?.display_name}</h1>
+            </nav>
+          </div>
+          {datasetIdControl}
+        </header>
+      ))}
       {(taskPollingError || importTaskFailures.length > 0) && (
         <Alert
           className="knowledge-parsing-notice knowledge-import-error"
@@ -545,10 +622,14 @@ const Detail = () => {
           />
         </div>
       ) : null}
-      {!paperLibrary && <div className={`document-library-layout${canImport ? "" : " is-readonly"}`}>
-        {canImport && <aside className="document-library-rail" aria-label={t("knowledge.libraryActions")}>
-          {detail?.desc && <p className="document-library-description">{detail.desc}</p>}
-          <div className="document-library-actions">
+      {!paperLibrary && <div className={`document-library-layout${officialLibrary ? " is-official" : canImport ? "" : " is-readonly"}`}>
+        {(officialLibrary || canImport) && <ActionContainer
+          className={officialLibrary ? "official-library-toolbar" : "document-library-rail"}
+          role={officialLibrary ? "group" : undefined}
+          aria-label={t("knowledge.libraryActions")}
+        >
+          {officialLibrary ? documentSearch : detail?.desc && <p className="document-library-description">{detail.desc}</p>}
+          {canImport && <div className={officialLibrary ? "toolbar-actions" : "document-library-actions"}>
             {showDataSourceSync && detail?.dataset_id ? (
               <KnowledgeBaseSyncNow
                 datasetId={detail.dataset_id}
@@ -556,6 +637,7 @@ const Detail = () => {
                 onSyncComplete={refreshKnowledgeAfterSync}
               />
             ) : null}
+            {officialLibrary && createFolderButton}
             <Badge count={runningTotal} size="small" style={{ zIndex: 2 }}>
               <Tooltip
                 title={
@@ -671,47 +753,7 @@ const Detail = () => {
                 </Dropdown>
               </Tooltip>
             </Badge>
-            {hasWritePermission && (
-              <Button
-                icon={<FolderAddOutlined aria-hidden />}
-                onClick={() => {
-                  createFolderRef.current?.onOpen({
-                    title: t("knowledge.createFolder"),
-                    form: {
-                      name: t("knowledge.folderName"),
-                      namePlaceholder: t("knowledge.folderNameRule"),
-                      nameLen: 30,
-                      nameRules: [
-                        {
-                          required: true,
-                          validator: (_: any, value: string) => {
-                            if (!value) {
-                              return Promise.reject(
-                                t("knowledge.inputFolderName"),
-                              );
-                            }
-                            if (
-                              !/^[a-zA-Z\d\u4e00-\u9fa5_]+$/.test(value) ||
-                              value.length > 30
-                            ) {
-                              return Promise.reject(
-                                t("knowledge.folderNameRule"),
-                              );
-                            }
-                            return Promise.resolve();
-                          },
-                        },
-                      ],
-                    },
-                    data: {
-                      name: "",
-                    },
-                  });
-                }}
-              >
-                {t("knowledge.createFolder")}
-              </Button>
-            )}
+            {!officialLibrary && createFolderButton}
             {hasWritePermission && (
               <Dropdown
                 menu={{
@@ -766,20 +808,14 @@ const Detail = () => {
                 </span>
               </Dropdown>
             )}
-          </div>
-        </aside>}
+          </div>}
+        </ActionContainer>}
         <section className="document-library-board" aria-label={detail?.display_name}>
-          <div className="document-library-toolbar">
+          {!officialLibrary && <div className="document-library-toolbar">
             <h2>{t("knowledge.documentList")}</h2>
-            <Search
-              className="search-input"
-              placeholder={t("knowledge.searchDocPlaceholder")}
-              allowClear
-              aria-label={t("knowledge.searchDocPlaceholder")}
-              onSearch={onSearch}
-            />
-          </div>
-          {!canImport && detail?.desc && <p className="document-library-description">{detail.desc}</p>}
+            {documentSearch}
+          </div>}
+          {!officialLibrary && !canImport && detail?.desc && <p className="document-library-description">{detail.desc}</p>}
           {detail && (
             <KnowledgeTable
               ref={knowledgeListRef}

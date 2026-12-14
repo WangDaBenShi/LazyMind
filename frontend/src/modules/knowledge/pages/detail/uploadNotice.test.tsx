@@ -1,14 +1,14 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { desktopTestTranslation as t, installDesktopTestDOM } from "@/test/desktopResourceFixtures";
-const mocks = vi.hoisted(() => ({ availability: "ready", write: true, start: vi.fn(), refresh: vi.fn(), batchMove: vi.fn(), readOnly: false, scene: "general", load: vi.fn().mockResolvedValue(undefined) }));
+const mocks = vi.hoisted(() => ({ availability: "ready", write: true, start: vi.fn(), refresh: vi.fn(), batchMove: vi.fn(), readOnly: false, scene: "general", source: "manual", load: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t }) }));
 vi.mock("@/components/auth", () => ({ AgentAppsAuth: { getUserInfo: () => ({}) } }));
 vi.mock("@/components/request", () => ({ BASE_URL: "", axiosInstance: { get: vi.fn().mockResolvedValue({ data: { ready: true } }) }, localizeErrorCode: (_code: string, fallback: string) => fallback }));
 vi.mock("@/modules/knowledge/utils/polling", () => ({ default: class { start = mocks.start; cancel() {} } }));
 vi.mock("@/modules/knowledge/utils/request", () => ({ TaskServiceApi: () => ({ listTasks: vi.fn() }), DocumentServiceApi: () => ({ documentServiceAllDocumentTags: vi.fn().mockResolvedValue({ data: { tags: [] } }) }) }));
-vi.mock("@/modules/knowledge/store/dataset_permission", () => ({ useDatasetPermissionStore: (selector: (state: unknown) => unknown) => selector({ currentDataset: { dataset_id: "ds", display_name: "手册", scene: mocks.scene }, loadDataset: mocks.load, hasOnlyReadPermission: () => mocks.readOnly, hasUploadPermission: () => !mocks.readOnly, hasWritePermission: () => !mocks.readOnly && mocks.write }) }));
+vi.mock("@/modules/knowledge/store/dataset_permission", () => ({ useDatasetPermissionStore: (selector: (state: unknown) => unknown) => selector({ currentDataset: { dataset_id: "ds", display_name: "手册", scene: mocks.scene, source_type: mocks.source, desc: "资料库简介" }, loadDataset: mocks.load, hasOnlyReadPermission: () => mocks.readOnly, hasUploadPermission: () => !mocks.readOnly, hasWritePermission: () => !mocks.readOnly && mocks.write }) }));
 vi.mock("@/hooks/useModelFeatures", () => ({ fetchModelFeatures: vi.fn().mockResolvedValue({}), isImageEmbedRequired: () => false, MODEL_FEATURES_CHANGED_EVENT: "features" }));
 vi.mock("@/modules/modelProvider/contexts/RAGComponentContext", () => ({ useRAGComponent: () => ({ availability: mocks.availability }) }));
 vi.mock("@/modules/user/uiPreferencesApi", () => ({ fetchUserUiPreferences: vi.fn().mockResolvedValue({ document_parsing_enabled: true }), USER_UI_PREFERENCES_CHANGED_EVENT: "preferences" }));
@@ -25,17 +25,32 @@ vi.mock("./components/ImportTaskList", () => ({ TaskTab: {} }));
 vi.mock("@/modules/knowledge/paper/PaperLibrary", () => ({ default: () => <div data-testid="paper-library" /> }));
 vi.mock("@/modules/knowledge/paper/pdfUpload", () => ({ createPaperPdfUploader: () => vi.fn() }));
 vi.mock("@/modules/knowledge/components/KnowledgeBaseSyncNow", () => ({ default: () => null }));
-vi.mock("@/components/ui", () => ({ DetailPageHeader: ({ title }: { title: React.ReactNode }) => <header>{title}</header> }));
 import Detail from "./index";
 afterEach(cleanup);
-beforeEach(() => { mocks.availability = "ready"; mocks.write = true; mocks.readOnly = false; mocks.scene = "general"; vi.clearAllMocks(); });
+beforeEach(() => { mocks.availability = "ready"; mocks.write = true; mocks.readOnly = false; mocks.scene = "general"; mocks.source = "manual"; vi.clearAllMocks(); });
 async function renderDetail() {
   installDesktopTestDOM();
   await act(async () => { render(<MemoryRouter initialEntries={["/ds"]}><Routes><Route path="/:id" element={<Detail />} /></Routes></MemoryRouter>); });
 }
 
+it("places installed official library actions next to search above the full-width table", async () => {
+  mocks.source = "official_installed";
+  await renderDetail();
+  expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: t("layout.knowledgeBase") })).toBeVisible();
+  expect(screen.getByText("资料库简介")).toBeVisible();
+  const toolbar = screen.getByRole("group", { name: t("knowledge.libraryActions") });
+  expect(toolbar).toContainElement(screen.getByRole("searchbox"));
+  const buttons = within(toolbar).getAllByRole("button").filter(button => button.textContent);
+  expect(buttons.map(button => button.textContent)).toEqual([
+    t("knowledge.createFolder"), t("knowledge.importFile"), t("knowledge.batchActions"),
+  ]);
+  expect(toolbar.nextElementSibling).toContainElement(screen.getByTestId("document-table"));
+});
+
 it("keeps search and batch move connected to the document table", async () => {
   await renderDetail();
+  expect(screen.getByRole("complementary", { name: t("knowledge.libraryActions") })).toBeVisible();
   const search = screen.getByRole("searchbox", { name: t("knowledge.searchDocPlaceholder") });
   fireEvent.change(search, { target: { value: "guide" } });
   fireEvent.keyDown(search, { key: "Enter", code: "Enter", charCode: 13, keyCode: 13 });
@@ -45,7 +60,8 @@ it("keeps search and batch move connected to the document table", async () => {
   expect(mocks.batchMove).toHaveBeenCalledOnce();
 });
 
-it("keeps read-only documents searchable without mutation controls", async () => {
+it.each(["manual", "official_installed"])("keeps read-only documents searchable without mutation controls (%s)", async (source) => {
+  mocks.source = source;
   mocks.readOnly = true;
   await renderDetail();
   expect(screen.getByTestId("document-table")).toBeVisible();
@@ -54,7 +70,8 @@ it("keeps read-only documents searchable without mutation controls", async () =>
   expect(screen.queryByRole("button", { name: t("knowledge.createFolder") })).not.toBeInTheDocument();
 });
 
-it("continues rendering paper collections with their own library", async () => {
+it.each(["manual", "official_installed"])("continues rendering paper collections with their own library (%s)", async (source) => {
+  mocks.source = source;
   mocks.scene = "academic_papers";
   await renderDetail();
   expect(screen.getByTestId("paper-library")).toBeVisible();
@@ -83,7 +100,8 @@ for (const availability of ["missing", "checking", "error"]) {
     expect(screen.getByRole("menuitem", { name: t("knowledge.batchDelete") })).not.toHaveAttribute("aria-disabled", "true");
   });
 }
-it("does not grant folder or batch write operations to an upload-only user", async () => {
+it.each(["manual", "official_installed"])("does not grant folder or batch write operations to an upload-only user (%s)", async (source) => {
+  mocks.source = source;
   installDesktopTestDOM();
   mocks.availability = "missing";
   mocks.write = false;
